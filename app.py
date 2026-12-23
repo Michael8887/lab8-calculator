@@ -24,6 +24,17 @@ task = st.sidebar.radio(
     ]
 )
 
+def check_input(*tables, nonneg=False):
+    """Останавливает расчет, если есть пустые или недопустимые значения."""
+    for t in tables:
+        values = np.array(t, dtype=float)
+        if not np.isfinite(values).all():
+            st.error("Заполните все ячейки таблиц числами.")
+            st.stop()
+        if nonneg and (values < 0).any():
+            st.error("Значения не могут быть отрицательными.")
+            st.stop()
+
 # ==============================================================================
 # ЗАДАЧА 1: ЛИНЕЙНОЕ ПРОГРАММИРОВАНИЕ (СИМПЛЕКС-МЕТОД)
 # ==============================================================================
@@ -56,6 +67,7 @@ if task == "1. Линейное программирование (Симплек
     c_edited = st.data_editor(c_df, hide_index=True, key="lp_c")
 
     st.subheader("Матрица ограничений (формат: a1*x1 + ... <= b)")
+    st.caption("Ограничение вида ≥ задается умножением всей строки, включая b, на −1. Переменные x ≥ 0.")
     if n_vars == 2 and n_cons == 3:
         default_A = pd.DataFrame(
             [
@@ -79,6 +91,7 @@ if task == "1. Линейное программирование (Симплек
         A_vals = A_edited.iloc[:, :-1].values.astype(float)
         b_vals = A_edited.iloc[:, -1].values.astype(float)
 
+        check_input(c_vals, A_vals, b_vals)
         ok, x_opt, f_opt, msg = solve_lp(c_vals, A_vals, b_vals, sense)
         if ok:
             st.success(f"Оптимальное решение найдено! F* = {f_opt:.2f}")
@@ -189,7 +202,7 @@ if task == "2. Транспортная задача":
         default_s = [100.0, 150.0, 200.0]
         default_d = [80.0, 120.0, 110.0, 140.0]
     else:
-        default_costs = np.random.randint(2, 10, size=(m, n)).astype(float)
+        default_costs = np.random.default_rng(42).integers(2, 10, size=(m, n)).astype(float)
         default_s = [100.0] * m
         default_d = [round(100.0 * m / n, 1)] * n
 
@@ -212,6 +225,8 @@ if task == "2. Транспортная задача":
         d_edited = st.data_editor(d_df, key="tr_d")
 
     if st.button("Найти оптимальный план перевозок", type="primary"):
+        check_input(s_edited.values, d_edited.values, nonneg=True)
+        check_input(cost_edited.values, nonneg=True)
         ok, plan, total_cost, note, _ = solve_transport(
             s_edited["Запас"].values,
             d_edited["Потребность"].values,
@@ -291,7 +306,7 @@ if task == "3. «Игра с природой»":
         ], dtype=float)
         default_p = [0.20, 0.35, 0.30, 0.15]
     else:
-        default_A = np.random.randint(10, 50, size=(m, n)).astype(float)
+        default_A = np.random.default_rng(42).integers(10, 50, size=(m, n)).astype(float)
         default_p = [round(1.0 / n, 2)] * n
 
     st.subheader("Платежная матрица выигрышей")
@@ -312,6 +327,12 @@ if task == "3. «Игра с природой»":
             st.warning(f"Сумма вероятностей = {probs_vals.sum():.3f}. При расчете вектор будет нормирован к 1.")
 
     if st.button("Рассчитать критерии", type="primary"):
+        check_input(A_edited.values)
+        if probs_vals is not None:
+            check_input(probs_vals, nonneg=True)
+            if probs_vals.sum() <= 0:
+                st.error("Сумма вероятностей должна быть больше нуля.")
+                st.stop()
         results, risk_matrix = solve_nature_game(A_edited.values, alpha=alpha, probs=probs_vals)
 
         st.subheader("Матрица рисков (по Сэвиджу)")
@@ -390,9 +411,10 @@ if task == "4. Динамическое программирование":
         ], dtype=float)
     else:
         default_prof = np.zeros((S + 1, K))
+        rng = np.random.default_rng(42)
         for k in range(K):
             for s in range(1, S + 1):
-                default_prof[s, k] = default_prof[s - 1, k] + np.random.randint(6, 15)
+                default_prof[s, k] = default_prof[s - 1, k] + rng.integers(6, 15)
 
     st.subheader("Таблица прироста прибыли f_k(x) от вложения x ед. в предприятие k")
     prof_df = pd.DataFrame(
@@ -403,6 +425,7 @@ if task == "4. Динамическое программирование":
     prof_edited = st.data_editor(prof_df, key="dp_prof")
 
     if st.button("Рассчитать оптимальное распределение", type="primary"):
+        check_input(prof_edited.values)
         max_profit, alloc, F_table, choice_table = solve_dp_investment(prof_edited.values)
         st.success(f"Максимальная суммарная прибыль: {max_profit:.2f} у.е.")
 
